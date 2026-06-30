@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ScratchMap">
+  <meta name="theme-color" content="#c3b091">
+  <meta name="description" content="Track every country, state, and city you've visited with an interactive scratch-off world map.">
+  <title>ScratchMap — Travel Tracker</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    :root {
+      --bg: #faf0e6;
+      --secondary: #c3b091;
+      --visited: #32612D;
+      --visited-light: #4a8a43;
+      --text: #2c2520;
+      --text-muted: #7a6a5a;
+      --card: #f0e4d4;
+      --border: rgba(150,120,80,0.25);
+      --radius: 12px;
+      --accent: #8B5E3C;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+    }
+
+    /* Header */
+    .header {
+      background: var(--secondary);
+      padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--accent);
+      flex-shrink: 0;
+      z-index: 100;
+      gap: 8px;
+    }
+
+    .logo {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.5px;
+      white-space: nowrap;
+    }
+    .logo span { color: var(--visited); }
+    
+    .profile-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      flex: 1;
+      min-width: 0;
+      -webkit-overflow-scrolling: touch;
+    }
+    .profile-bar::-webkit-scrollbar { height: 2px; }
+    .profile-bar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.3); border-radius: 2px; }
+
+    .profile-pill {
+      padding: 5px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      cursor: pointer;
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.4);
+      transition: all 0.2s;
+      font-family: inherit;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .profile-pill.active {
+      background: #fff;
+      color: var(--accent);
+      border-color: #fff;
+      font-weight: 600;
+    }
+
+    .add-profile-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.25);
+      border: 1px solid rgba(255,255,255,0.5);
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      font-family: inherit;
+      flex-shrink: 0;
+    }
+    .add-profile-btn:active { background: rgba(255,255,255,0.4); }
+
+    /* Nav */
+    .nav {
+      background: var(--card);
+      display: flex;
+      gap: 0;
+      border-bottom: 2px solid var(--border);
+      flex-shrink: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .nav::-webkit-scrollbar { height: 2px; }
+    .nav::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .nav-tab {
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-muted);
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      transition: all 0.2s;
+      font-family: inherit;
+      background: none;
+      border: none;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .nav-tab.active {
+      color: var(--visited);
+      border-bottom-color: var(--visited);
+    }
+
+    /* Main */
+    .main {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .section {
+      display: none;
+      flex: 1;
+      overflow: hidden;
+      flex-direction: column;
+    }
+    .section.active { display: flex; }
+
+    /* MAP SECTION */
+    .map-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .view-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .view-bar::-webkit-scrollbar { height: 2px; }
+    .view-bar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .view-btn {
+      padding: 5px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      transition: all 0.2s;
+      font-family: inherit;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .view-btn.active {
+      background: var(--visited);
+      color: #fff;
+      border-color: var(--visited);
+    }
+
+    .search-bar {
+      padding: 10px 12px;
+      background: var(--bg);
+      flex-shrink: 0;
+      display: flex;
+      gap: 6px;
+    }
+
+    .search-container {
+      flex: 1;
+      position: relative;
+      min-width: 0;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 16px;
+      font-size: 13px;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      font-family: inherit;
+      color: var(--text);
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: var(--visited);
+      background: #fff;
+    }
+    .search-input::placeholder { color: var(--text-muted); }
+
+    .search-results {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      margin-top: 2px;
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      max-height: 200px;
+      overflow-y: auto;
+      z-index: 500;
+      display: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    .search-results.open { display: block; }
+    .search-results::-webkit-scrollbar { width: 4px; }
+    .search-results::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .search-result-item {
+      padding: 10px 12px;
+      border-bottom: 0.5px solid var(--border);
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    .search-result-item:last-child { border-bottom: none; }
+    .search-result-item:active { background: var(--card); }
+
+    .result-name {
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 500;
+    }
+    .result-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .map-wrapper {
+      flex: 1;
+      position: relative;
+      background: #d4e8f5;
+      overflow: hidden;
+      cursor: grab;
+    }
+    .map-wrapper:active { cursor: grabbing; }
+
+    #world-map {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .country-path { transition: opacity 0.2s; }
+    .country-path:hover { opacity: 0.85; }
+
+    .map-controls {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      z-index: 50;
+    }
+
+    .zoom-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      background: rgba(250,240,230,0.92);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 16px;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+      transition: all 0.1s;
+    }
+    .zoom-btn:active { background: #fff; }
+
+    .legend {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      background: rgba(250,240,230,0.92);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      border: 1px solid var(--border);
+      z-index: 50;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .legend-item:last-child { margin-bottom: 0; }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+    }
+
+    .map-tooltip {
+      position: fixed;
+      background: rgba(44,37,32,0.9);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      pointer-events: none;
+      display: none;
+      z-index: 1000;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+
+    .city-pin circle { transition: r 0.15s; }
+    .city-pin:active circle { r: 6.5; }
+
+    /* LIST SECTION */
+    .list-section {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .list-section::-webkit-scrollbar { width: 4px; }
+    .list-section::-webkit-scrollbar-track { background: transparent; }
+    .list-section::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .continent-block {
+      margin-bottom: 18px;
+    }
+
+    .continent-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 2px solid var(--secondary);
+    }
+
+    .continent-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .continent-count {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--card);
+      padding: 1px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .places-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .place-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 16px;
+      font-size: 12px;
+      background: var(--visited);
+      color: #fff;
+      font-family: inherit;
+    }
+    .place-chip.region {
+      background: var(--secondary);
+      color: var(--text);
+    }
+    .place-chip.city {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .place-type-badge {
+      font-size: 9px;
+      opacity: 0.7;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.2);
+    }
+    .place-chip.region .place-type-badge {
+      background: rgba(44,37,32,0.1);
+    }
+
+    .remove-chip {
+      background: none;
+      border: none;
+      color: inherit;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 0;
+      line-height: 1;
+      opacity: 0.6;
+      transition: opacity 0.1s;
+    }
+    .remove-chip:active { opacity: 1; }
+
+    .empty-continent {
+      color: var(--text-muted);
+      font-size: 12px;
+      font-style: italic;
+    }
+
+    /* STATS SECTION */
+    .stats-section {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .stats-section::-webkit-scrollbar { width: 4px; }
+    .stats-section::-webkit-scrollbar-track { background: transparent; }
+    .stats-section::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--visited);
+      line-height: 1;
+    }
+
+    .stat-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .continent-stats h3 {
+      font-size: 14px;
+      margin-bottom: 10px;
+      color: var(--accent);
+    }
+
+    .continent-bar-row {
+      margin-bottom: 10px;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 3px;
+      font-size: 12px;
+    }
+
+    .bar-track {
+      background: #e0d0be;
+      border-radius: 4px;
+      height: 8px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--visited);
+      border-radius: 4px;
+      transition: width 0.6s ease;
+    }
+
+    /* MODALS */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 2000;
+      padding: 16px;
+      animation: fadeIn 0.2s ease;
+    }
+    .modal-overlay.open { display: flex; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal {
+      background: var(--bg);
+      border-radius: 14px;
+      padding: 18px;
+      width: 100%;
+      max-width: 340px;
+      border: 1px solid var(--border);
+      animation: slideUp 0.3s ease;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(60px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal h2 {
+      font-size: 16px;
+      margin-bottom: 14px;
+      color: var(--accent);
+    }
+
+    .modal-row {
+      margin-bottom: 10px;
+    }
+
+    .modal label {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .modal input[type=text] {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      font-size: 13px;
+      background: var(--card);
+      font-family: inherit;
+      color: var(--text);
+      outline: none;
+    }
+    .modal input[type=text]:focus {
+      border-color: var(--visited);
+      background: #fff;
+    }
+
+    .modal-btns {
+      display: flex;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .btn-primary {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--visited);
+      color: #fff;
+      border: none;
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.1s;
+    }
+    .btn-primary:active { background: var(--visited-light); }
+
+    .btn-secondary {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      border: 1.5px solid var(--border);
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .btn-secondary:active {
+      border-color: var(--secondary);
+      color: var(--text);
+    }
+
+    @supports (padding: max(0px)) {
+      .header {
+        padding-right: max(12px, env(safe-area-inset-right));
+        padding-left: max(12px, env(safe-area-inset-left));
+      }
+      .search-bar {
+        padding-right: max(12px, env(safe-area-inset-right));
+        padding-left: max(12px, env(safe-area-inset-left));
+      }
+      .list-section {
+        padding-right: max(12px, env(safe-area-inset-right));
+        padding-left: max(12px, env(safe-area-inset-left));
+      }
+      .stats-section {
+        padding-right: max(12px, env(safe-area-inset-right));
+        padding-left: max(12px, env(safe-area-inset-left));
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="map-tooltip" id="tooltip"></div>
+
+<!-- Profile Modal -->
+<div class="modal-overlay" id="profileModal">
+  <div class="modal">
+    <h2>New profile</h2>
+    <div class="modal-row">
+      <label>Name</label>
+      <input type="text" id="profileName" placeholder="e.g., Alex" />
+    </div>
+    <div class="modal-row">
+      <label>Emoji</label>
+      <input type="text" id="profileEmoji" placeholder="✈️" maxlength="2" />
+    </div>
+    <div class="modal-btns">
+      <button class="btn-secondary" onclick="closeProfileModal()">Cancel</button>
+      <button class="btn-primary" onclick="addProfile()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo">✈️ Scratch<span>Map</span></div>
+  <div class="profile-bar" id="profileBar"></div>
+  <button class="add-profile-btn" onclick="openProfileModal()">+</button>
+</div>
+
+<!-- Nav -->
+<div class="nav">
+  <button class="nav-tab active" onclick="switchTab('map',this)">🗺 Map</button>
+  <button class="nav-tab" onclick="switchTab('list',this)">📋 Places</button>
+  <button class="nav-tab" onclick="switchTab('stats',this)">📊 Stats</button>
+</div>
+
+<!-- Main -->
+<div class="main">
+  <!-- MAP -->
+  <div class="section active" id="tab-map">
+    <div class="map-section">
+      <div class="view-bar">
+        <button class="view-btn active" onclick="setView('world',this)">🌍 Countries</button>
+        <button class="view-btn" onclick="setView('region',this)">🗾 States</button>
+        <button class="view-btn" onclick="setView('city',this)">📍 Cities</button>
+      </div>
+      <div class="search-bar">
+        <div class="search-container">
+          <input type="text" class="search-input" id="searchInput" placeholder="Search..." autocomplete="off" />
+          <div class="search-results" id="searchResults"></div>
+        </div>
+      </div>
+      <div class="map-wrapper" id="mapWrapper">
+        <svg id="world-map"></svg>
+        <div class="map-controls">
+          <button class="zoom-btn" onclick="zoomIn()">+</button>
+          <button class="zoom-btn" onclick="zoomOut()">−</button>
+          <button class="zoom-btn" onclick="resetZoom()">⌂</button>
+        </div>
+        <div class="legend" id="mapLegend">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--visited)"></div><span>Visited</span></div>
+          <div class="legend-item"><div class="legend-dot" style="background:#b0c8b8"></div><span>Not visited</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIST -->
+  <div class="section" id="tab-list">
+    <div class="list-section" id="placesList"></div>
+  </div>
+
+  <!-- STATS -->
+  <div class="section" id="tab-stats">
+    <div class="stats-section">
+      <div class="stats-grid" id="statsGrid"></div>
+      <div class="continent-stats">
+        <h3>Continent coverage</h3>
+        <div id="continentBars"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== DATA ==========
+
+const CONTINENTS = ['North America', 'South America', 'Europe', 'Africa', 'Asia', 'Oceania', 'Antarctica'];
+
+const CONTINENT_COUNTRY_MAP = {
+  'North America': ['United States', 'Canada', 'Mexico', 'Cuba', 'Guatemala', 'Honduras', 'Nicaragua', 'Costa Rica', 'Panama', 'Belize', 'El Salvador', 'Jamaica', 'Haiti', 'Dominican Republic', 'Trinidad and Tobago', 'Bahamas', 'Barbados', 'Saint Lucia', 'Antigua and Barbuda'],
+  'South America': ['Brazil', 'Argentina', 'Chile', 'Colombia', 'Peru', 'Venezuela', 'Ecuador', 'Bolivia', 'Paraguay', 'Uruguay', 'Guyana', 'Suriname', 'French Guiana'],
+  'Europe': ['Germany', 'France', 'United Kingdom', 'Italy', 'Spain', 'Poland', 'Romania', 'Netherlands', 'Belgium', 'Sweden', 'Czech Republic', 'Greece', 'Portugal', 'Hungary', 'Austria', 'Switzerland', 'Norway', 'Finland', 'Denmark', 'Ireland', 'Slovakia', 'Croatia', 'Bosnia and Herzegovina', 'Albania', 'Lithuania', 'Latvia', 'Estonia', 'Slovenia', 'Macedonia', 'Moldova', 'Montenegro', 'Serbia', 'Kosovo', 'Iceland', 'Luxembourg', 'Malta', 'Monaco', 'San Marino', 'Vatican', 'Belarus', 'Ukraine', 'Russia'],
+  'Africa': ['Nigeria', 'Ethiopia', 'Egypt', 'Democratic Republic of the Congo', 'Tanzania', 'Kenya', 'South Africa', 'Uganda', 'Algeria', 'Sudan', 'Morocco', 'Angola', 'Mozambique', 'Ghana', 'Madagascar', 'Cameroon', 'Ivory Coast', 'Niger', 'Burkina Faso', 'Mali', 'Malawi', 'Zambia', 'Senegal', 'Zimbabwe', 'Guinea', 'Rwanda', 'Benin', 'Burundi', 'Tunisia', 'South Sudan', 'Togo', 'Sierra Leone', 'Libya', 'Congo', 'Liberia', 'Central African Republic', 'Mauritania', 'Eritrea', 'Namibia', 'Gambia', 'Botswana', 'Gabon', 'Lesotho', 'Guinea-Bissau', 'Equatorial Guinea', 'Mauritius', 'Eswatini', 'Djibouti', 'Comoros', 'Cape Verde', 'Sao Tome and Principe', 'Seychelles', 'Somalia'],
+  'Asia': ['China', 'India', 'Indonesia', 'Pakistan', 'Bangladesh', 'Japan', 'Philippines', 'Vietnam', 'Turkey', 'Iran', 'Thailand', 'Myanmar', 'South Korea', 'Iraq', 'Afghanistan', 'Saudi Arabia', 'Uzbekistan', 'Malaysia', 'Yemen', 'Nepal', 'North Korea', 'Syria', 'Sri Lanka', 'Kazakhstan', 'Cambodia', 'Jordan', 'Azerbaijan', 'United Arab Emirates', 'Tajikistan', 'Israel', 'Hong Kong', 'Laos', 'Kyrgyzstan', 'Turkmenistan', 'Singapore', 'Oman', 'Palestine', 'Kuwait', 'Georgia', 'Mongolia', 'Armenia', 'Qatar', 'Bahrain', 'Maldives', 'Brunei', 'Timor-Leste', 'Cyprus', 'Bhutan', 'Lebanon'],
+  'Oceania': ['Australia', 'Papua New Guinea', 'New Zealand', 'Fiji', 'Solomon Islands', 'Vanuatu', 'Samoa', 'Kiribati', 'Micronesia', 'Tonga', 'Marshall Islands', 'Palau', 'Tuvalu', 'Nauru'],
+  'Antarctica': ['Antarctica']
+};
+
+const US_STATES = ['Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota', 'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia', 'Washington', 'West Virginia', 'Wisconsin', 'Wyoming'];
+
+// Regions by country (Spanish autonomous communities, etc)
+const COUNTRY_REGIONS = {
+  'Spain': ['Andalusia', 'Aragon', 'Asturias', 'Balearic Islands', 'Basque Country', 'Canary Islands', 'Cantabria', 'Castilla and León', 'Castilla-La Mancha', 'Catalonia', 'Community of Madrid', 'Extremadura', 'Galicia', 'La Rioja', 'Murcia', 'Navarre', 'Valencian Community'],
+  'United Kingdom': ['England', 'Scotland', 'Wales', 'Northern Ireland'],
+  'France': ['Île-de-France', 'Provence-Alpes-Côte d\'Azur', 'Auvergne-Rhône-Alpes', 'Occitanie', 'Nouvelle-Aquitaine', 'Bourgogne-Franche-Comté', 'Normandy', 'Brittany', 'Grand Est', 'Hauts-de-France', 'Centre-Val de Loire', 'Corsica'],
+  'Germany': ['Baden-Württemberg', 'Bavaria', 'Berlin', 'Brandenburg', 'Bremen', 'Hamburg', 'Hesse', 'Lower Saxony', 'Mecklenburg-Vorpommern', 'North Rhine-Westphalia', 'Rhineland-Palatinate', 'Saarland', 'Saxony', 'Saxony-Anhalt', 'Schleswig-Holstein', 'Thuringia'],
+  'Italy': ['Abruzzo', 'Basilicata', 'Calabria', 'Campania', 'Emilia-Romagna', 'Friuli-Venezia Giulia', 'Lazio', 'Liguria', 'Lombardy', 'Marche', 'Molise', 'Piedmont', 'Puglia', 'Sardinia', 'Sicily', 'Tuscany', 'Trentino-Alto Adige/Südtirol', 'Umbria', 'Valle d\'Aosta', 'Veneto'],
+  'Canada': ['Alberta', 'British Columbia', 'Manitoba', 'New Brunswick', 'Newfoundland and Labrador', 'Northwest Territories', 'Nova Scotia', 'Nunavut', 'Ontario', 'Prince Edward Island', 'Quebec', 'Saskatchewan', 'Yukon'],
+  'Australia': ['New South Wales', 'Northern Territory', 'Queensland', 'South Australia', 'Tasmania', 'Victoria', 'Western Australia'],
+  'United States': US_STATES
+};
+
+const MAJOR_CITIES = {
+  'United States': {
+    'Alabama': ['Birmingham', 'Montgomery'],
+    'Alaska': ['Anchorage', 'Juneau'],
+    'Arizona': ['Phoenix', 'Tucson'],
+    'Arkansas': ['Little Rock', 'Fayetteville'],
+    'California': ['Los Angeles', 'San Francisco', 'San Diego', 'San Jose'],
+    'Colorado': ['Denver', 'Boulder'],
+    'Connecticut': ['Hartford', 'New Haven'],
+    'Delaware': ['Wilmington', 'Dover'],
+    'Florida': ['Miami', 'Tampa', 'Orlando', 'Jacksonville'],
+    'Georgia': ['Atlanta', 'Savannah'],
+    'Hawaii': ['Honolulu'],
+    'Idaho': ['Boise', 'Pocatello'],
+    'Illinois': ['Chicago', 'Springfield'],
+    'Indiana': ['Indianapolis', 'Fort Wayne'],
+    'Iowa': ['Des Moines', 'Cedar Rapids'],
+    'Kansas': ['Kansas City', 'Topeka'],
+    'Kentucky': ['Louisville', 'Lexington'],
+    'Louisiana': ['New Orleans', 'Baton Rouge'],
+    'Maine': ['Portland', 'Augusta'],
+    'Maryland': ['Baltimore', 'Annapolis'],
+    'Massachusetts': ['Boston', 'Cambridge'],
+    'Michigan': ['Detroit', 'Ann Arbor'],
+    'Minnesota': ['Minneapolis', 'St. Paul'],
+    'Mississippi': ['Jackson', 'Gulfport'],
+    'Missouri': ['St. Louis', 'Kansas City'],
+    'Montana': ['Billings', 'Missoula'],
+    'Nebraska': ['Omaha', 'Lincoln'],
+    'Nevada': ['Las Vegas', 'Reno'],
+    'New Hampshire': ['Manchester', 'Nashua'],
+    'New Jersey': ['Newark', 'Jersey City'],
+    'New Mexico': ['Albuquerque', 'Santa Fe'],
+    'New York': ['New York', 'Buffalo'],
+    'North Carolina': ['Charlotte', 'Raleigh'],
+    'North Dakota': ['Bismarck', 'Fargo'],
+    'Ohio': ['Columbus', 'Cleveland', 'Cincinnati'],
+    'Oklahoma': ['Oklahoma City', 'Tulsa'],
+    'Oregon': ['Portland', 'Eugene'],
+    'Pennsylvania': ['Philadelphia', 'Pittsburgh'],
+    'Rhode Island': ['Providence', 'Newport'],
+    'South Carolina': ['Charleston', 'Columbia'],
+    'South Dakota': ['Sioux Falls', 'Pierre'],
+    'Tennessee': ['Nashville', 'Memphis'],
+    'Texas': ['Houston', 'Dallas', 'Austin', 'San Antonio'],
+    'Utah': ['Salt Lake City', 'Provo'],
+    'Vermont': ['Burlington', 'Montpelier'],
+    'Virginia': ['Arlington', 'Richmond'],
+    'Washington': ['Seattle', 'Spokane'],
+    'West Virginia': ['Charleston', 'Huntington'],
+    'Wisconsin': ['Milwaukee', 'Madison'],
+    'Wyoming': ['Cheyenne', 'Laramie']
+  },
+  'Spain': {
+    'Catalonia': ['Barcelona', 'Girona'],
+    'Madrid': ['Madrid'],
+    'Andalusia': ['Seville', 'Granada', 'Malaga'],
+    'Valencia': ['Valencia'],
+    'Basque Country': ['Bilbao', 'San Sebastian'],
+    'Galicia': ['Santiago de Compostela'],
+    'Aragon': ['Zaragoza']
+  },
+  'Canada': {
+    'Ontario': ['Toronto', 'Ottawa'],
+    'Quebec': ['Montreal', 'Quebec City'],
+    'British Columbia': ['Vancouver'],
+    'Alberta': ['Calgary', 'Edmonton'],
+    'Manitoba': ['Winnipeg'],
+    'Nova Scotia': ['Halifax'],
+    'Saskatchewan': ['Saskatoon']
+  },
+  'United Kingdom': {
+    'England': ['London', 'Manchester', 'Liverpool', 'Bristol'],
+    'Scotland': ['Edinburgh', 'Glasgow'],
+    'Wales': ['Cardiff'],
+    'Northern Ireland': ['Belfast']
+  },
+  'France': {
+    'Île-de-France': ['Paris'],
+    'Provence-Alpes-Côte d\'Azur': ['Nice', 'Marseille'],
+    'Auvergne-Rhône-Alpes': ['Lyon'],
+    'Occitanie': ['Toulouse']
+  },
+  'Germany': {
+    'Berlin': ['Berlin'],
+    'Bavaria': ['Munich'],
+    'North Rhine-Westphalia': ['Cologne', 'Düsseldorf'],
+    'Hesse': ['Frankfurt']
+  },
+  'Italy': {
+    'Lazio': ['Rome'],
+    'Lombardy': ['Milan'],
+    'Campania': ['Naples'],
+    'Veneto': ['Venice']
+  }
+};
+
+const CITY_COORDS = {
+  'New York': [-74.0, 40.7], 'Los Angeles': [-118.2, 34.1], 'Chicago': [-87.6, 41.9], 'San Jose': [-121.9, 37.3],
+  'San Francisco': [-122.4, 37.8], 'Boston': [-71.1, 42.4], 'Denver': [-104.9, 39.7], 'Seattle': [-122.3, 47.6],
+  'Austin': [-97.7, 30.3], 'Miami': [-80.2, 25.8], 'Toronto': [-79.4, 43.7], 'Vancouver': [-123.1, 49.3],
+  'Montreal': [-73.6, 45.5], 'Mexico City': [-99.1, 19.4], 'London': [-0.1, 51.5], 'Paris': [2.3, 48.9],
+  'Barcelona': [2.2, 41.4], 'Rome': [12.5, 41.9], 'Amsterdam': [4.9, 52.4], 'Berlin': [13.4, 52.5],
+  'Madrid': [-3.7, 40.4], 'Istanbul': [28.9, 41.0], 'Tokyo': [139.7, 35.7], 'Seoul': [126.9, 37.6],
+  'Bangkok': [100.5, 13.8], 'Singapore': [103.8, 1.4], 'Hong Kong': [114.2, 22.3], 'Shanghai': [121.5, 31.2],
+  'Beijing': [116.4, 39.9], 'Sydney': [151.2, -33.9], 'Melbourne': [144.9, -37.8], 'Auckland': [174.8, -37.0],
+  'Cairo': [31.2, 30.0], 'Dubai': [55.3, 25.2], 'Mumbai': [72.9, 19.1], 'Delhi': [77.1, 28.7],
+  'Buenos Aires': [-58.4, -34.6], 'Rio de Janeiro': [-43.2, -22.9], 'São Paulo': [-46.6, -23.6],
+  'Bogotá': [-74.1, 4.7], 'Lima': [-77.0, -12.0], 'Santiago': [-70.7, -33.4]
+};
+
+// ========== STATE ==========
+
+let profiles = [];
+let activeProfile = null;
+let currentView = 'world';
+let worldData = null;
+let svg, projection, pathGen, gMap, zoom;
+
+const STORAGE_KEY = 'scratchmap_data_v2';
+
+function initStorage() {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (stored) {
+    try {
+      profiles = JSON.parse(stored);
+    } catch (e) {
+      console.error('Storage parse error:', e);
+      profiles = [];
+    }
+  }
+  if (profiles.length === 0) {
+    profiles = [{id: 'p' + Date.now(), name: 'Me', emoji: '🧳', places: []}];
+  }
+  activeProfile = profiles[0].id;
+  saveStorage();
+}
+
+function saveStorage() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+}
+
+function getProfile() {
+  return profiles.find(p => p.id === activeProfile) || profiles[0];
+}
+
+// ========== PROFILES ==========
+
+function renderProfiles() {
+  const bar = document.getElementById('profileBar');
+  bar.innerHTML = profiles.map(p =>
+    `<button class="profile-pill${p.id === activeProfile ? ' active' : ''}" onclick="selectProfile('${p.id}')">${p.emoji} ${p.name}</button>`
+  ).join('');
+}
+
+function selectProfile(id) {
+  activeProfile = id;
+  saveStorage();
+  renderProfiles();
+  if (document.querySelector('.section.active#tab-map')) renderMap();
+  else if (document.querySelector('.section.active#tab-list')) renderList();
+  else renderStats();
+}
+
+function openProfileModal() {
+  document.getElementById('profileModal').classList.add('open');
+  document.getElementById('profileName').value = '';
+  document.getElementById('profileEmoji').value = '✈️';
+}
+
+function closeProfileModal() {
+  document.getElementById('profileModal').classList.remove('open');
+}
+
+function addProfile() {
+  const name = document.getElementById('profileName').value.trim();
+  const emoji = document.getElementById('profileEmoji').value.trim() || '✈️';
+  if (!name) return;
+  profiles.push({id: 'p' + Date.now(), name, emoji, places: []});
+  activeProfile = profiles[profiles.length - 1].id;
+  saveStorage();
+  closeProfileModal();
+  renderProfiles();
+  renderMap();
+  renderList();
+  renderStats();
+}
+
+// ========== SEARCH ==========
+
+const searchInput = document.getElementById('searchInput');
+const searchResults = document.getElementById('searchResults');
+let searchIndex = [];
+
+function buildSearchIndex() {
+  const index = [];
+  
+  // Cities
+  for (const [country, regionMap] of Object.entries(MAJOR_CITIES)) {
+    if (typeof regionMap === 'object' && !Array.isArray(regionMap)) {
+      for (const [region, cities] of Object.entries(regionMap)) {
+        for (const city of cities) {
+          index.push({
+            name: city,
+            type: 'city',
+            region: region,
+            country: country,
+            continent: getCountryContinent(country)
+          });
+        }
+      }
+    } else if (Array.isArray(regionMap)) {
+      for (const city of regionMap) {
+        index.push({
+          name: city,
+          type: 'city',
+          country: country,
+          continent: getCountryContinent(country)
+        });
+      }
+    }
+  }
+  
+  // Countries
+  for (const [continent, countries] of Object.entries(CONTINENT_COUNTRY_MAP)) {
+    for (const country of countries) {
+      index.push({
+        name: country,
+        type: 'country',
+        country: country,
+        continent: continent
+      });
+    }
+  }
+
+  // Regions
+  for (const [country, regions] of Object.entries(COUNTRY_REGIONS)) {
+    for (const region of regions) {
+      index.push({
+        name: region,
+        type: 'region',
+        country: country,
+        continent: getCountryContinent(country)
+      });
+    }
+  }
+  
+  return index;
+}
+
+function fuzzyMatch(needle, haystack) {
+  needle = needle.toLowerCase();
+  haystack = haystack.toLowerCase();
+  let j = 0;
+  for (let i = 0; i < haystack.length && j < needle.length; i++) {
+    if (haystack[i] === needle[j]) j++;
+  }
+  return j === needle.length;
+}
+
+function searchLocations(query) {
+  if (!query || query.length < 1) {
+    searchResults.classList.remove('open');
+    return;
+  }
+  
+  const results = searchIndex
+    .filter(item => fuzzyMatch(query, item.name))
+    .sort((a, b) => {
+      const aExact = a.name.toLowerCase().startsWith(query.toLowerCase());
+      const bExact = b.name.toLowerCase().startsWith(query.toLowerCase());
+      if (aExact && !bExact) return -1;
+      if (!aExact && bExact) return 1;
+      return a.name.length - b.name.length;
+    })
+    .slice(0, 10);
+
+  if (results.length === 0) {
+    searchResults.classList.remove('open');
+    return;
+  }
+
+  searchResults.innerHTML = results.map((item, idx) => {
+    let meta = '';
+    if (item.type === 'city') {
+      meta = item.region ? `${item.region}, ${item.country}` : item.country;
+    } else if (item.type === 'region') {
+      meta = item.country;
+    } else {
+      meta = item.continent;
+    }
+    return `
+      <div class="search-result-item" onclick="selectLocation(${idx})">
+        <div class="result-name">${item.name}</div>
+        <div class="result-meta">${meta}</div>
+      </div>
+    `;
+  }).join('');
+  searchResults.classList.add('open');
+  window.lastSearchResults = results;
+}
+
+function selectLocation(idx) {
+  const location = window.lastSearchResults[idx];
+  if (!location) return;
+
+  if (location.type === 'city') {
+    addCity(location.name, location.region || location.country, location.country);
+  } else if (location.type === 'region') {
+    addRegion(location.name, location.country);
+  } else if (location.type === 'country') {
+    addCountry(location.name);
+  }
+  
+  searchInput.value = '';
+  searchResults.classList.remove('open');
+  saveStorage();
+  renderMap();
+  renderList();
+  renderStats();
+}
+
+function addCity(cityName, regionName, countryName) {
+  const profile = getProfile();
+  const continent = getCountryContinent(countryName);
+  
+  // Add city
+  if (!profile.places.find(p => p.type === 'city' && p.name === cityName)) {
+    profile.places.push({
+      type: 'city',
+      name: cityName,
+      region: regionName,
+      country: countryName,
+      continent: continent,
+      id: Date.now()
+    });
+  }
+  
+  // Auto-add region
+  if (!profile.places.find(p => p.type === 'region' && p.name === regionName && p.country === countryName)) {
+    profile.places.push({
+      type: 'region',
+      name: regionName,
+      country: countryName,
+      continent: continent,
+      id: Date.now() + 1
+    });
+  }
+  
+  // Auto-add country
+  if (!profile.places.find(p => p.type === 'country' && p.name === countryName)) {
+    profile.places.push({
+      type: 'country',
+      name: countryName,
+      country: countryName,
+      continent: continent,
+      id: Date.now() + 2
+    });
+  }
+}
+
+function addRegion(regionName, countryName) {
+  const profile = getProfile();
+  const continent = getCountryContinent(countryName);
+  
+  // Add region
+  if (!profile.places.find(p => p.type === 'region' && p.name === regionName && p.country === countryName)) {
+    profile.places.push({
+      type: 'region',
+      name: regionName,
+      country: countryName,
+      continent: continent,
+      id: Date.now()
+    });
+  }
+  
+  // Auto-add country
+  if (!profile.places.find(p => p.type === 'country' && p.name === countryName)) {
+    profile.places.push({
+      type: 'country',
+      name: countryName,
+      country: countryName,
+      continent: continent,
+      id: Date.now() + 1
+    });
+  }
+}
+
+function addCountry(countryName) {
+  const profile = getProfile();
+  const continent = getCountryContinent(countryName);
+  
+  if (!profile.places.find(p => p.type === 'country' && p.name === countryName)) {
+    profile.places.push({
+      type: 'country',
+      name: countryName,
+      country: countryName,
+      continent: continent,
+      id: Date.now()
+    });
+  }
+}
+
+searchInput.addEventListener('input', (e) => searchLocations(e.target.value));
+searchInput.addEventListener('blur', () => setTimeout(() => searchResults.classList.remove('open'), 150));
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-container')) searchResults.classList.remove('open');
+});
+
+// ========== NAV ==========
+
+function switchTab(tab, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  btn.classList.add('active');
+  if (tab === 'list') renderList();
+  if (tab === 'stats') renderStats();
+  if (tab === 'map') setTimeout(renderMap, 50);
+}
+
+function setView(v, btn) {
+  currentView = v;
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderMap();
+}
+
+// ========== MAP ==========
+
+function initMap() {
+  const wrapper = document.getElementById('mapWrapper');
+  const W = wrapper.clientWidth;
+  const H = wrapper.clientHeight;
+
+  svg = d3.select('#world-map')
+    .attr('width', W)
+    .attr('height', H);
+  svg.selectAll('*').remove();
+
+  projection = d3.geoNaturalEarth1()
+    .scale(W / 6.2)
+    .translate([W / 2, H / 2]);
+
+  pathGen = d3.geoPath().projection(projection);
+
+  zoom = d3.zoom()
+    .scaleExtent([0.8, 12])
+    .on('zoom', (e) => gMap.attr('transform', e.transform));
+  svg.call(zoom);
+
+  gMap = svg.append('g');
+
+  gMap.append('rect')
+    .attr('width', W * 4).attr('height', H * 4)
+    .attr('x', -W * 1.5).attr('y', -H * 1.5)
+    .attr('fill', '#bdd9eb');
+
+  svg.insert('rect', ':first-child')
+    .attr('width', W).attr('height', H)
+    .attr('fill', '#bdd9eb');
+
+  loadWorldData();
+}
+
+function loadWorldData() {
+  fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+    .then(r => r.json())
+    .then(data => {
+      worldData = data;
+      renderMap();
+    })
+    .catch(() => {
+      gMap.append('text').attr('x', '50%').attr('y', '50%')
+        .attr('text-anchor', 'middle').attr('fill', '#666')
+        .text('Map loading...');
+    });
+}
+
+function renderMap() {
+  if (!worldData || !gMap) return;
+  
+  const profile = getProfile();
+  const visitedCountries = new Set(profile.places.filter(p => p.type === 'country').map(p => p.name.toLowerCase()));
+  const visitedCities = profile.places.filter(p => p.type === 'city');
+
+  gMap.selectAll('.country-path, .city-pin, .graticule').remove();
+
+  const tooltip = document.getElementById('tooltip');
+  const countries = topojson.feature(worldData, worldData.objects.countries);
+
+  // Graticule
+  gMap.append('path')
+    .datum(d3.geoGraticule())
+    .attr('d', pathGen)
+    .attr('fill', 'none')
+    .attr('stroke', 'rgba(255,255,255,0.2)')
+    .attr('stroke-width', 0.4);
+
+  // Countries
+  gMap.selectAll('.country-path')
+    .data(countries.features)
+    .enter().append('path')
+    .attr('class', 'country-path')
+    .attr('d', pathGen)
+    .attr('fill', d => {
+      const n = getCountryName(d.id);
+      return currentView === 'world' && visitedCountries.has(n.toLowerCase()) ? '#32612D' : '#b8d4be';
+    })
+    .attr('stroke', '#fff').attr('stroke-width', 0.5)
+    .on('mousemove', (e, d) => {
+      const n = getCountryName(d.id);
+      const visited = visitedCountries.has(n.toLowerCase());
+      tooltip.style.display = 'block';
+      tooltip.style.left = (e.clientX + 8) + 'px';
+      tooltip.style.top = (e.clientY - 24) + 'px';
+      tooltip.textContent = n + (visited ? ' ✓' : '');
+    })
+    .on('mouseleave', () => tooltip.style.display = 'none');
+
+  // City pins
+  if (currentView === 'city') {
+    visitedCities.forEach(city => {
+      const coords = CITY_COORDS[city.name];
+      if (!coords) return;
+      const [x, y] = projection(coords);
+      if (!x || !y || !isFinite(x) || !isFinite(y)) return;
+      
+      gMap.append('g').attr('class', 'city-pin')
+        .append('circle')
+        .attr('cx', x).attr('cy', y).attr('r', 4.5)
+        .attr('fill', '#32612D').attr('stroke', '#fff').attr('stroke-width', 1.5)
+        .on('mousemove', (e) => {
+          tooltip.style.display = 'block';
+          tooltip.style.left = (e.clientX + 8) + 'px';
+          tooltip.style.top = (e.clientY - 24) + 'px';
+          tooltip.textContent = '📍 ' + city.name;
+        })
+        .on('mouseleave', () => tooltip.style.display = 'none');
+    });
+  }
+}
+
+const ISO_MAP = {4:'Afghanistan',8:'Albania',12:'Algeria',24:'Angola',32:'Argentina',36:'Australia',40:'Austria',50:'Bangladesh',56:'Belgium',64:'Bhutan',68:'Bolivia',76:'Brazil',100:'Bulgaria',104:'Myanmar',116:'Cambodia',120:'Cameroon',124:'Canada',144:'Sri Lanka',152:'Chile',156:'China',170:'Colombia',180:'Democratic Republic of the Congo',188:'Costa Rica',191:'Croatia',192:'Cuba',196:'Cyprus',203:'Czech Republic',208:'Denmark',214:'Dominican Republic',218:'Ecuador',818:'Egypt',222:'El Salvador',231:'Ethiopia',246:'Finland',250:'France',266:'Gabon',276:'Germany',288:'Ghana',300:'Greece',320:'Guatemala',324:'Guinea',332:'Haiti',340:'Honduras',348:'Hungary',356:'India',360:'Indonesia',364:'Iran',368:'Iraq',372:'Ireland',376:'Israel',380:'Italy',388:'Jamaica',392:'Japan',400:'Jordan',398:'Kazakhstan',404:'Kenya',408:'North Korea',410:'South Korea',414:'Kuwait',418:'Laos',422:'Lebanon',430:'Liberia',434:'Libya',484:'Mexico',496:'Mongolia',504:'Morocco',508:'Mozambique',524:'Nepal',528:'Netherlands',554:'New Zealand',558:'Nicaragua',566:'Nigeria',578:'Norway',586:'Pakistan',591:'Panama',604:'Peru',608:'Philippines',616:'Poland',620:'Portugal',630:'Puerto Rico',634:'Qatar',642:'Romania',643:'Russia',646:'Rwanda',682:'Saudi Arabia',686:'Senegal',694:'Sierra Leone',703:'Slovakia',706:'Somalia',710:'South Africa',724:'Spain',729:'Sudan',752:'Sweden',756:'Switzerland',760:'Syria',158:'Taiwan',834:'Tanzania',764:'Thailand',792:'Turkey',800:'Uganda',804:'Ukraine',784:'United Arab Emirates',826:'United Kingdom',840:'United States',858:'Uruguay',860:'Uzbekistan',862:'Venezuela',704:'Vietnam',887:'Yemen',894:'Zambia',716:'Zimbabwe',438:'Liechtenstein',470:'Malta',492:'Monaco',674:'San Marino',336:'Vatican',352:'Iceland',442:'Luxembourg'};
+
+function getCountryName(numId) {
+  return ISO_MAP[parseInt(numId)] || 'Unknown';
+}
+
+function getCountryContinent(name) {
+  for (const [cont, countries] of Object.entries(CONTINENT_COUNTRY_MAP)) {
+    if (countries.some(c => c.toLowerCase() === name.toLowerCase())) return cont;
+  }
+  return null;
+}
+
+function zoomIn() { svg.transition().call(zoom.scaleBy, 1.5); }
+function zoomOut() { svg.transition().call(zoom.scaleBy, 0.67); }
+function resetZoom() { svg.transition().call(zoom.transform, d3.zoomIdentity); }
+
+// ========== LIST ==========
+
+function renderList() {
+  const profile = getProfile();
+  const container = document.getElementById('placesList');
+  container.innerHTML = '';
+  
+  CONTINENTS.forEach(cont => {
+    const places = profile.places.filter(p => p.continent === cont);
+    const div = document.createElement('div');
+    div.className = 'continent-block';
+    
+    const header = document.createElement('div');
+    header.className = 'continent-header';
+    header.innerHTML = `<span class="continent-name">${cont}</span><span class="continent-count">${places.length}</span>`;
+    div.appendChild(header);
+    
+    const grid = document.createElement('div');
+    grid.className = 'places-grid';
+    
+    if (places.length === 0) {
+      grid.innerHTML = '<span class="empty-continent">No places yet</span>';
+    } else {
+      places.forEach(p => {
+        const chip = document.createElement('div');
+        chip.className = `place-chip ${p.type}`;
+        const label = p.type === 'country' ? 'Country' : p.type === 'region' ? 'Region' : 'City';
+        chip.innerHTML = `<span>${p.name}</span><span class="place-type-badge">${label}</span><button class="remove-chip" onclick="removePlace(${p.id})">×</button>`;
+        grid.appendChild(chip);
+      });
+    }
+    
+    div.appendChild(grid);
+    container.appendChild(div);
+  });
+}
+
+function removePlace(id) {
+  const profile = getProfile();
+  profile.places = profile.places.filter(p => p.id !== id);
+  saveStorage();
+  renderList();
+  renderMap();
+  renderStats();
+}
+
+// ========== STATS ==========
+
+function renderStats() {
+  const profile = getProfile();
+  const places = profile.places;
+  const countries = new Set(places.filter(p => p.type === 'country').map(p => p.name));
+  const regions = new Set(places.filter(p => p.type === 'region').map(p => p.name));
+  const cities = new Set(places.filter(p => p.type === 'city').map(p => p.name));
+
+  const totalCountries = 195;
+  const countryPct = ((countries.size / totalCountries) * 100).toFixed(1);
+  const regionCoverage = Math.min(((regions.size / 120) * 100), 100).toFixed(1);
+
+  const continentData = CONTINENTS.map(cont => {
+    const total = (CONTINENT_COUNTRY_MAP[cont] || []).length || 1;
+    const visited = places.filter(p => p.continent === cont && p.type === 'country').length;
+    return {name: cont, visited, total, pct: Math.min(Math.round((visited / total) * 100), 100)};
+  });
+
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-card"><div class="stat-label">Countries</div><div class="stat-value">${countries.size}</div><div class="stat-sub">${countryPct}%</div></div>
+    <div class="stat-card"><div class="stat-label">States</div><div class="stat-value">${regions.size}</div><div class="stat-sub">${regionCoverage}%</div></div>
+    <div class="stat-card"><div class="stat-label">Cities</div><div class="stat-value">${cities.size}</div><div class="stat-sub">Major</div></div>
+    <div class="stat-card"><div class="stat-label">Continents</div><div class="stat-value">${new Set(places.map(p => p.continent)).size}</div><div class="stat-sub">/ 7</div></div>
+  `;
+
+  document.getElementById('continentBars').innerHTML = continentData.map(c => `
+    <div class="continent-bar-row">
+      <div class="bar-label"><span>${c.name}</span><span>${c.visited}/${c.total}</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${c.pct}%"></div></div>
+    </div>
+  `).join('');
+}
+
+// ========== INIT ==========
+
+window.addEventListener('load', () => {
+  initStorage();
+  searchIndex = buildSearchIndex();
+  renderProfiles();
+  renderList();
+  renderStats();
+  setTimeout(initMap, 50);
+});
+
+window.addEventListener('resize', () => {
+  if (document.querySelector('.section.active#tab-map')) initMap();
+});
+</script>
+</body>
+</html>
